@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+// CLI（命令行入口）：负责解析命令、组装依赖并输出结果。
+import { Command } from 'commander'
+import pkg from '../package.json' with { type: 'json' }
+import { getStatus } from './core/project-status.js'
+import { TaskStatus } from './core/task/status.js'
+import { TaskComplexity } from './core/task/schema.js'
+import { TaskService } from './core/task/service.js'
+import { fileReader } from './storage/file-reader.js'
+import { fileTaskStore } from './storage/task-store.js'
+
+const cli = new Command().name('devrelay').description('DevRelay · Codex 项目工作流').version(pkg.version)
+
+// 只读查询项目状态。
+cli.command('status')
+  .description('只读查询项目状态和当前任务，输出 JSON')
+  .option('-C, --project <path>', '业务项目根目录', '.')
+  .action(async ({ project }: { project: string }) => {
+    console.log(JSON.stringify(await getStatus(fileReader(project)), null, 2))
+  })
+
+// 任务管理命令组：所有写入操作都经过 TaskService 的状态机。
+const task = cli.command('task').description('创建、查询和流转 DevRelay 任务')
+task.command('create <title>')
+  .description('创建任务并设为当前任务')
+  .option('-C, --project <path>', '业务项目根目录', '.')
+  .option('--complexity <level>', `任务复杂度：${Object.values(TaskComplexity).join('、')}`, TaskComplexity.NORMAL)
+  .action(async (title: string, options: { project: string; complexity: TaskComplexity }) => {
+    const created = await new TaskService(fileTaskStore(options.project)).create(title, options.complexity)
+    console.log(JSON.stringify(created, null, 2))
+  })
+
+task.command('list')
+  .description('列出任务')
+  .option('-C, --project <path>', '业务项目根目录', '.')
+  .action(async ({ project }: { project: string }) => {
+    console.log(JSON.stringify(await new TaskService(fileTaskStore(project)).list(), null, 2))
+  })
+
+task.command('current')
+  .description('查看当前任务')
+  .option('-C, --project <path>', '业务项目根目录', '.')
+  .action(async ({ project }: { project: string }) => {
+    console.log(JSON.stringify(await new TaskService(fileTaskStore(project)).current(), null, 2))
+  })
+
+task.command('use <id>')
+  .description('切换当前任务')
+  .option('-C, --project <path>', '业务项目根目录', '.')
+  .action(async (id: string, { project }: { project: string }) => {
+    console.log(JSON.stringify(await new TaskService(fileTaskStore(project)).use(id), null, 2))
+  })
+
+// 命令名是对外接口，只在这里映射目标状态；是否允许流转由状态机判断。
+const transitions = [
+  ['submit', TaskStatus.PENDING_APPROVAL, '提交计划等待批准'],
+  ['approve', TaskStatus.APPROVED, '批准当前计划'],
+  ['start', TaskStatus.IMPLEMENTING, '开始实施'],
+  ['review', TaskStatus.REVIEWING, '进入验收'],
+  ['pass', TaskStatus.PASSED, '验收通过'],
+  ['fail', TaskStatus.FAILED, '验收失败'],
+  ['block', TaskStatus.BLOCKED, '标记阻塞'],
+  ['complete', TaskStatus.COMPLETED, '完成任务'],
+  ['archive', TaskStatus.ARCHIVED, '归档任务'],
+  ['replan', TaskStatus.PLANNING, '需求变化，重新规划'],
+] as const
+
+for (const [name, status, description] of transitions) {
+  task.command(name).description(description)
+    .option('-C, --project <path>', '业务项目根目录', '.')
+    .action(async ({ project }: { project: string }) => {
+      const result = await new TaskService(fileTaskStore(project)).transition(status)
+      console.log(JSON.stringify(result, null, 2))
+    })
+}
+
+// 统一处理错误：输出中文原因并返回非零退出码。
+try {
+  await cli.parseAsync()
+} catch (error) {
+  console.error('devrelay:', error instanceof Error ? error.message : String(error))
+  process.exitCode = 1
+}
