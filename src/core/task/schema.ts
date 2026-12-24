@@ -1,17 +1,9 @@
 // 任务领域模型：定义任务文件的完整结构与运行时校验。
 import { z } from 'zod'
-import { ReviewResult, taskStatus, type TaskStatus } from './status.js'
-
-// 从统一状态定义导入，任务模型不再重复声明状态字符串。
-export { taskStatus, type TaskStatus }
+import { ReviewResult, TaskComplexity, taskStatus } from './enums.js'
 
 // 任务 ID 同时用于校验和目录名。
 export const taskId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/, '任务 ID 只能包含字母、数字、下划线和短横线')
-
-/** 规划时用复杂度决定是否需要调研和架构设计。 */
-export const TaskComplexity = { SIMPLE: 'simple', NORMAL: 'normal', COMPLEX: 'complex' } as const
-export const taskComplexity = z.enum(TaskComplexity)
-export type TaskComplexity = z.infer<typeof taskComplexity>
 
 /** 完整的持久化结构；写入任务时不能用下方的只读摘要替代。 */
 export const taskSchema = z.object({
@@ -19,7 +11,9 @@ export const taskSchema = z.object({
   id: taskId,
   title: z.string().trim().min(1),
   status: taskStatus,
-  complexity: taskComplexity,
+  complexity: z.enum(TaskComplexity),
+  // 提交时固定计划内容。旧记录仍可读取，但缺少摘要时须重新规划。
+  planDigest: z.string().optional(),
   // 重新规划时递增，旧版本的批准不能沿用。
   planRevision: z.number().int().positive(),
   approval: z.object({

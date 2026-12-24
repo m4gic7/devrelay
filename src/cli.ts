@@ -3,10 +3,8 @@
 import { Command } from 'commander'
 import pkg from '../package.json' with { type: 'json' }
 import { getStatus } from './core/project-status.js'
-import { TaskStatus } from './core/task/status.js'
-import { TaskComplexity } from './core/task/schema.js'
+import { TaskStatus, TaskComplexity } from './core/task/enums.js'
 import { TaskService } from './core/task/service.js'
-import { fileReader } from './storage/file-reader.js'
 import { fileTaskStore } from './storage/task-store.js'
 
 const cli = new Command().name('devrelay').description('DevRelay · Codex 项目工作流').version(pkg.version)
@@ -16,7 +14,7 @@ cli.command('status')
   .description('只读查询项目状态和当前任务，输出 JSON')
   .option('-C, --project <path>', '业务项目根目录', '.')
   .action(async ({ project }: { project: string }) => {
-    console.log(JSON.stringify(await getStatus(fileReader(project)), null, 2))
+    console.log(JSON.stringify(await getStatus(fileTaskStore(project)), null, 2))
   })
 
 // 任务管理命令组：所有写入操作都经过 TaskService 的状态机。
@@ -25,8 +23,9 @@ task.command('create <title>')
   .description('创建任务并设为当前任务')
   .option('-C, --project <path>', '业务项目根目录', '.')
   .option('--complexity <level>', `任务复杂度：${Object.values(TaskComplexity).join('、')}`, TaskComplexity.NORMAL)
-  .action(async (title: string, options: { project: string; complexity: TaskComplexity }) => {
-    const created = await new TaskService(fileTaskStore(options.project)).create(title, options.complexity)
+  .option('--switch', '已有当前任务时，明确切换到新任务')
+  .action(async (title: string, options: { project: string; complexity: TaskComplexity; switch?: boolean }) => {
+    const created = await new TaskService(fileTaskStore(options.project)).create(title, options.complexity, options.switch)
     console.log(JSON.stringify(created, null, 2))
   })
 
@@ -52,7 +51,7 @@ task.command('use <id>')
   })
 
 // 命令名是对外接口，只在这里映射目标状态；是否允许流转由状态机判断。
-const transitions = [
+const transitionCommands = [
   ['submit', TaskStatus.PENDING_APPROVAL, '提交计划等待批准'],
   ['approve', TaskStatus.APPROVED, '批准当前计划'],
   ['start', TaskStatus.IMPLEMENTING, '开始实施'],
@@ -65,7 +64,7 @@ const transitions = [
   ['replan', TaskStatus.PLANNING, '需求变化，重新规划'],
 ] as const
 
-for (const [name, status, description] of transitions) {
+for (const [name, status, description] of transitionCommands) {
   task.command(name).description(description)
     .option('-C, --project <path>', '业务项目根目录', '.')
     .action(async ({ project }: { project: string }) => {

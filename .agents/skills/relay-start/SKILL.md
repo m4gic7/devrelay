@@ -7,7 +7,7 @@ description: 在 DevRelay 项目启动新功能、Bug 修复或重构，整理�
 
 按根目录 `AGENTS.md` 的命令约定执行，先读 `.devrelay/workflow.md` 第 4、5、11 节。主会话负责写入文档。
 
-1. 执行 `task current`。有活动任务时展示 ID、标题和状态；若需求属于它，转 `relay-continue`。若是另一项工作，先等用户明确同意新建并切换。当前 CLI 的 create 会替换活动指针。
+1. 执行 `task current`。有活动任务时展示 ID、标题和状态；若需求属于它，转 `relay-continue`。若是另一项工作，先等用户明确同意新建并切换，获准后才给下一步添加 `--switch`。
 2. 按风险选择 simple、normal 或 complex，执行 `task create "简短标题" --complexity normal`，替换示例参数，将标题安全转义为单个参数。用返回的 ID 定位目录。恢复已有 planning 任务时直接从下一步开始。
 3. 保留已有内容，参考 `.devrelay/templates/` 补全 `prd.md` 和 `implement.md`，写入原始需求。简单任务可由主会话规划，其余交 `relay-plan`。需要源码证据时派 `relay-research`；涉及跨模块、接口或兼容性风险时派 `relay-architect`。分别保存 `research.md`、`design.md`，再让 Plan 合并结论。遇到影响验收的未决问题，保持 planning 并询问用户。
 4. 按需在 `context.json` 的 common、implement、check 数组中列出额外资料，每项包含项目相对路径 file 和用途 reason。检查每条 AC 有对应 T 步骤、允许修改范围与验证方法，不能只留下模板占位符。

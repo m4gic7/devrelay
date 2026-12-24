@@ -1,5 +1,9 @@
 import { z } from 'zod'
 
+/** 规划时用复杂度决定是否需要调研和架构设计。 */
+export const TaskComplexity = { SIMPLE: 'simple', NORMAL: 'normal', COMPLEX: 'complex' } as const
+export type TaskComplexity = typeof TaskComplexity[keyof typeof TaskComplexity]
+
 /** 任务生命周期。右侧字符串是任务文件和 CLI 的持久化格式，修改时须考虑旧数据。 */
 export const TaskStatus = {
   /** 整理需求、验收标准和实施计划。 */

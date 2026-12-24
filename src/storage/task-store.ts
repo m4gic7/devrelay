@@ -1,72 +1,140 @@
-// 任务文件存储：负责 .devrelay/tasks 和当前任务指针的读写。
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+// 文件存储：项目摘要和任务服务共用同一套路径、指针和数据读取逻辑。
+import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { taskSchema, type Task } from '../core/task/schema.js'
+import { taskId, taskSchema, type Task } from '../core/task/schema.js'
 
-/** 任务数据和活动指针分别保存，切换任务不必重写任务文件。 */
-export interface TaskStore {
-  list(): Promise<Task[]>
-  read(id: string): Promise<Task>
-  write(task: Task): Promise<void>
-  createDocuments(id: string): Promise<void>
-  readCurrentId(): Promise<string | null>
-  writeCurrentId(id: string): Promise<void>
-  clearCurrentId(): Promise<void>
+// 构建时由 esbuild 注入；源码运行和测试直接读取仓库中的默认模板。
+declare const __DEVRELAY_TEMPLATES__: Record<string, string>
+
+function missing(error: unknown) {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
-export function fileTaskStore(root: string): TaskStore {
+/** 只有材料缺失才返回 null，权限等其他读取错误必须向上传递。 */
+async function optionalText(path: string) {
+  try {
+    return await readFile(path, 'utf8')
+  } catch (error) {
+    if (missing(error)) return null
+    throw error
+  }
+}
+
+/** 源文件和模板都只接受文件名，不允许调用方传入目录。 */
+function documentName(name: string) {
+  if (!/^[\w-]+\.(md|json)$/.test(name)) throw new Error(`无效文档名：${name}`)
+  return name
+}
+
+export type TaskStore = ReturnType<typeof fileTaskStore>
+
+/** 为给定业务项目创建存储，查询时不主动创建目录。 */
+export function fileTaskStore(root: string) {
   const base = resolve(root, '.devrelay')
   const tasksDir = join(base, 'tasks')
-  const taskPath = (id: string) => join(tasksDir, id, 'task.json')
+  const pointer = join(base, '.current-task')
+  const taskDir = (id: string) => join(tasksDir, taskId.parse(id))
+
+  /** 只解析 JSON，允许项目状态查询独立校验摘要字段。 */
+  async function readTask(id: string): Promise<unknown> {
+    const path = join(taskDir(id), 'task.json')
+    return JSON.parse(await readFile(path, 'utf8'))
+  }
+
+  /** 业务操作必须读取完整任务，防止错误的目录指针导致写错任务。 */
+  async function read(id: string): Promise<Task> {
+    const task = taskSchema.parse(await readTask(id))
+    if (task.id !== id) throw new Error(`任务 ID 与目录不一致：${id}`)
+    return task
+  }
+
+  /** 优先采用项目定制的模板，缺失时回退到随 CLI 分发的默认模板。 */
+  async function readTemplate(name: string): Promise<string> {
+    const local = await optionalText(join(base, 'templates', documentName(name)))
+    if (local !== null) return local
+    if (typeof __DEVRELAY_TEMPLATES__ === 'undefined') {
+      return readFile(new URL(`../../.devrelay/templates/${name}`, import.meta.url), 'utf8')
+    }
+    const content = __DEVRELAY_TEMPLATES__[name]
+    if (content === undefined) throw new Error(`找不到模板：${name}`)
+    return content
+  }
 
   return {
-    // 按创建时间倒序展示，跳过无法解析为任务的条目。
-    async list() {
-      const { readdir } = await import('node:fs/promises')
-      let entries: string[] = []
-      try { entries = await readdir(tasksDir) } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []
-        throw e
+    readTask,
+    read,
+    readTemplate,
+    async hasWorkspace() {
+      try {
+        if (!(await stat(base)).isDirectory()) throw new Error(`${base} 不是目录`)
+        return true
+      } catch (error) {
+        if (missing(error)) return false
+        throw error
+      }
+    },
+    /** 只忽略无任务数据的目录，不隐藏损坏的任务记录。 */
+    async list(): Promise<Task[]> {
+      let entries
+      try {
+        entries = await readdir(tasksDir, { withFileTypes: true })
+      } catch (error) {
+        if (missing(error)) return []
+        throw error
       }
       const result: Task[] = []
-      for (const id of entries) {
-        try { result.push(taskSchema.parse(JSON.parse(await readFile(taskPath(id), 'utf8')))) } catch { /* 忽略非任务目录 */ }
+      for (const entry of entries) {
+        if (!entry.isDirectory() || !taskId.safeParse(entry.name).success) continue
+        try {
+          result.push(await read(entry.name))
+        } catch (error) {
+          if (!missing(error)) throw error
+        }
       }
       return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     },
-    async read(id) { return taskSchema.parse(JSON.parse(await readFile(taskPath(id), 'utf8'))) },
-    async write(task) {
-      const dir = join(tasksDir, task.id)
+    /** 写完临时文件再替换，避免读取到半份 JSON。 */
+    async write(task: Task) {
+      const dir = taskDir(task.id)
       await mkdir(dir, { recursive: true })
-      // 在同一目录写完临时文件后再替换，避免读到半份 JSON。
-      const tmp = join(dir, 'task.json.tmp')
-      await writeFile(tmp, JSON.stringify(task, null, 2) + '\n', 'utf8')
-      await rename(tmp, taskPath(task.id))
+      const path = join(dir, 'task.json')
+      await writeFile(`${path}.tmp`, JSON.stringify(task, null, 2) + '\n', 'utf8')
+      await rename(`${path}.tmp`, path)
     },
-    async createDocuments(id) {
-      const dir = join(tasksDir, id)
+    async readDocument(id: string, name: string): Promise<string | null> {
+      return optionalText(join(taskDir(id), documentName(name)))
+    },
+    /** 仅创建缺失的材料，不覆盖用户已填写的文档。 */
+    async createDocuments(id: string) {
+      const dir = taskDir(id)
       await mkdir(dir, { recursive: true })
-      // 使用 wx 独占创建，保留已经填写的需求和实施计划。
-      const templates = [
-        ['prd.md', '# 需求文档\n\n## 原始需求\n\n## 目标\n\n## 验收标准\n\n- AC-01：\n'],
-        ['implement.md', '# 实施计划\n\n## T01：\n\n- 对应验收：AC-01\n- 修改范围：\n- 验证方式：\n'],
-        ['context.json', '{}\n'],
-      ] as const
-      for (const [name, content] of templates) {
-        try { await writeFile(join(dir, name), content, { encoding: 'utf8', flag: 'wx' }) } catch (e) {
-          if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+      for (const name of ['prd.md', 'implement.md', 'context.json']) {
+        const content = name === 'context.json' ? '{}\n' : await readTemplate(name)
+        try {
+          await writeFile(join(dir, name), content, { flag: 'wx' })
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
         }
       }
     },
+    /** 不存在表示空闲，空白或非法指针则必须显式报错。 */
     async readCurrentId() {
-      try { return (await readFile(join(base, '.current-task'), 'utf8')).trim() || null }
-      catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e }
+      const value = await optionalText(pointer)
+      return value === null ? null : taskId.parse(value.trim())
     },
-    async writeCurrentId(id) { await mkdir(base, { recursive: true }); await writeFile(join(base, '.current-task'), id + '\n', 'utf8') },
-    // 归档只清理活动指针，不删除历史文档。
+    async writeCurrentId(id: string) {
+      const value = taskId.parse(id)
+      await mkdir(base, { recursive: true })
+      await writeFile(`${pointer}.tmp`, `${value}\n`, 'utf8')
+      await rename(`${pointer}.tmp`, pointer)
+    },
+    /** 归档只清理当前指针，历史记录留在原任务目录。 */
     async clearCurrentId() {
-      const { unlink } = await import('node:fs/promises')
-      try { await unlink(join(base, '.current-task')) } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e }
+      try {
+        await unlink(pointer)
+      } catch (error) {
+        if (!missing(error)) throw error
+      }
     },
   }
 }

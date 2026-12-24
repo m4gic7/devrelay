@@ -50,6 +50,7 @@ reviewing -> blocked -> reviewing
   research.md       # 需要调研时
   design.md         # 跨模块或高风险任务
   context.json      # 角色额外上下文
+  execution.md      # 分版本、轮次追加实施与补证记录
   check.md          # 开始验收后
 ```
 
@@ -99,7 +100,9 @@ reviewing -> blocked -> reviewing
 {"approved": true, "revision": 1, "approvedAt": "<ISO时间>"}
 ```
 
-任何计划内容变化都必须递增 `planRevision` 并清除批准。
+提交时 CLI 记录计划版本、PRD、实施计划、设计与上下文的摘要。提交后材料变化或旧任务缺少摘要时，先 `task replan`，重新提交并等待用户批准。不得手动补摘要。
+
+保留模板字段：PRD 每项写 `- AC-01：可观察行为`；实施计划每步以 `## T01：步骤标题` 开始，填写 `- 对应验收：AC-01`、`- 修改范围：路径`、`- 验证方式：命令`。可在同一步引用多个验收编号。
 
 ## 6. Phase 2 — Execute
 
@@ -112,7 +115,7 @@ reviewing -> blocked -> reviewing
 
 将状态设为 `implementing`，委派 **relay-implement**。交接必须包含任务目录、批准版本、T 步骤、允许修改范围、必读文件和验证命令。Implement 回报修改文件、测试结果、未验证事项和偏差；它不得改任务状态或宣布验收通过。
 
-实施完成后保存实施记录，将状态设为 `reviewing`。
+实施或补证完成后，在 `execution.md` 追加 `## v1 第 1 轮` 格式的二级标题，替换为当前 planRevision 和 review.round + 1，正文写实际修改与测试结果。再执行 `task review`。验收报告用相同标题和送审后返回的轮次，节内只用三级及以下标题。
 
 ## 7. Phase 3 — Check
 
@@ -131,7 +134,7 @@ Check 必须逐条输出 AC 结果：
 - `FAIL`: 有明确实现差异或回归；
 - `BLOCKED`: 关键证据无法取得。
 
-将报告保存为 `check.md`：
+将报告按模板追加到 `check.md`：单独一行写 `结论：PASS`（或 FAIL、BLOCKED），表格按 `| AC-01 | PASS | 具体证据 |` 每项一行。CLI 核对最新版本和轮次，证据真实性由独立验收角色判断。
 
 - 全部 PASS：状态 `passed`，然后可完成；
 - FAIL：状态 `failed`，只把失败项定向交回 Implement；
