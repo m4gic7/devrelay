@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 const files = [
   'AGENTS.md', '.devrelay/workflow.md',
   ...['plan', 'research', 'architect', 'implement', 'check'].map(role => `.codex/agents/relay-${role}.toml`),
-  ...['start', 'continue', 'finish', 'init-spec', 'update-spec'].map(skill => `.agents/skills/relay-${skill}/SKILL.md`),
+  ...['start', 'brainstorm', 'continue', 'finish', 'init-spec', 'update-spec'].map(skill => `.agents/skills/relay-${skill}/SKILL.md`),
   ...['prd', 'research', 'design', 'implement', 'check'].map(name => `.devrelay/templates/${name}.md`),
 ]
 const assets = {}

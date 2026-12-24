@@ -44,12 +44,18 @@ it('在当前目录安装全部资源，安装后的脚本可独立查询和创�
   for (const role of ['plan', 'research', 'architect', 'implement', 'check']) {
     expect(text(`.codex/agents/relay-${role}.toml`)).toContain(`relay-${role}`)
   }
-  for (const skill of ['start', 'continue', 'finish', 'init-spec', 'update-spec']) {
+  for (const skill of ['start', 'brainstorm', 'continue', 'finish', 'init-spec', 'update-spec']) {
     expect(text(`.agents/skills/relay-${skill}/SKILL.md`)).toContain(`name: relay-${skill}`)
   }
   expect(text('AGENTS.md')).toContain('.devrelay/workflow.md')
   expect(text('AGENTS.md')).toContain('relay-init-spec')
   expect(text('AGENTS.md')).toContain('relay-update-spec')
+  const brainstorm = '.agents/skills/relay-brainstorm/SKILL.md'
+  expect(text(brainstorm)).toBe(readFileSync(brainstorm, 'utf8'))
+  expect(text('AGENTS.md')).toContain(brainstorm)
+  for (const entry of ['start', 'continue']) {
+    expect(text(`.agents/skills/relay-${entry}/SKILL.md`)).toContain('relay-brainstorm')
+  }
   expect(text('AGENTS.md')).toContain('node .devrelay/scripts/devrelay.mjs task current')
   expect(text('AGENTS.md')).not.toContain('npm run')
   expect(text('.devrelay/workflow.md').trim()).not.toBe('')

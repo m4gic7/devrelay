@@ -9,6 +9,7 @@
 主会话按意图读取项目 Skill，子角色只完成委派，不重复启动流程：
 
 - 新需求：`.agents/skills/relay-start/SKILL.md`
+- 澄清需求、讨论产品取舍或回答待确认问题：`.agents/skills/relay-brainstorm/SKILL.md`
 - 继续、批准、调整计划或返工：`.agents/skills/relay-continue/SKILL.md`
 - 收尾或归档：`.agents/skills/relay-finish/SKILL.md`
 - 调研并初始化项目规范：`.agents/skills/relay-init-spec/SKILL.md`

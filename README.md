@@ -11,7 +11,7 @@ DevRelay 是面向 Codex 的轻量级开发工作流工具，设计灵感来自 
 - [x] TypeScript CLI、Zod 数据校验、文件存储和单文件构建
 - [x] 任务创建、列表、切换、批准、返工、重新规划与归档
 - [x] 五个 Codex 角色及需求、调研、设计、实施、验收模板
-- [x] 启动、恢复、收尾、初始化规范、更新规范五个 Skill
+- [x] 启动、需求澄清、恢复、收尾、初始化规范、更新规范六个 Skill
 - [x] 项目规范索引、按角色读取上下文与规范变更保护
 - [x] 项目状态、状态机和任务服务自动化测试
 - [x] 创建任务切换保护、计划摘要校验与逐项验收证据检查
@@ -54,7 +54,7 @@ node .devrelay/scripts/devrelay.mjs status
 
 也可以将单个 `dist/devrelay.mjs` 复制到其他机器，在业务项目根目录执行 `node /path/to/devrelay.mjs init`。`init -C /path/to/project` 与位置参数等效。目标项目只需要 Node.js，不需要安装 npm 依赖。
 
-安装会写入五个角色、五个技能、工作流、五份任务模板和独立脚本。`.devrelay/spec/` 只补齐缺失的索引与通用规范模板，保留已有规则，不分发 DevRelay 自身的项目规范。已有 `AGENTS.md` 保留原文并追加带标记的入口。不会复制源码项目的任务、指针或 Git 配置。
+安装会写入五个角色、六个技能、工作流、五份任务模板和独立脚本。`.devrelay/spec/` 只补齐缺失的索引与通用规范模板，保留已有规则，不分发 DevRelay 自身的项目规范。已有 `AGENTS.md` 保留原文并追加带标记的入口。不会复制源码项目的任务、指针或 Git 配置。
 
 重复运行会跳过相同文件、补齐缺失文件。遇到内容不同的同名资源、已改动的入口区块或不安全的目标路径，会在写入前停止。先检查冲突列表，保留定制内容并手动合并。`init` 不执行强制覆盖或自动升级。若不希望跟踪本地任务，请在业务项目的 Git 忽略规则中添加 `.devrelay/tasks/` 和 `.devrelay/.current-task`。
 
@@ -65,6 +65,7 @@ node .devrelay/scripts/devrelay.mjs status
 | 技能 | 示例 | 行为 |
 | --- | --- | --- |
 | [relay-start](.agents/skills/relay-start/SKILL.md) | `$relay-start 给任务列表增加状态筛选` | 规划需求，按风险调研和设计，展示当前版本并等待批准 |
+| [relay-brainstorm](.agents/skills/relay-brainstorm/SKILL.md) | `$relay-brainstorm 帮我梳理用户管理的第一版范围` | 先查证据，每轮只问一个关键问题，更新 PRD 后提交计划供确认 |
 | [relay-continue](.agents/skills/relay-continue/SKILL.md) | `$relay-continue 查看上次做到哪一步` | 读取当前任务和文档。若仍在等待批准，仅展示计划 |
 | [relay-finish](.agents/skills/relay-finish/SKILL.md) | `$relay-finish 总结验收结果` | 核对证据、汇总交付内容。只有明确要求时才归档 |
 | [relay-init-spec](.agents/skills/relay-init-spec/SKILL.md) | `$relay-init-spec 调研本项目的现有规范` | 给出有源码依据的候选规则，经确认后增量保存 |

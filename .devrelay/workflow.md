@@ -63,6 +63,7 @@ reviewing -> blocked -> reviewing
 - 解释、代码阅读、建议等问答：直接回答。
 - 简单单文件修改：创建最小任务，Plan 可由主会话完成，但仍需批准、实施和 Check。
 - 普通功能或 Bug：调用 `relay-plan`；需要证据时调用 `relay-research`。
+- 目标模糊、存在影响用户的取舍或明确要求讨论时，按第 5.2 节进入 `relay-brainstorm`。讨论复用 `planning`，不增加状态。
 - 跨模块、公共接口、数据结构、迁移或兼容风险：追加 `relay-architect`。
 - 用户明确继续：读取当前任务和全部已有材料，从其状态恢复；“继续”不等于批准。
 - 用户明确结束：仅在 PASS 后执行收尾，不以用户口头结束替代验收。
@@ -84,6 +85,8 @@ reviewing -> blocked -> reviewing
 主会话将选中的文件写入任务 `context.json`。每项为 `{"file":".devrelay/spec/common.md","reason":"通用开发约定"}`。双方都需要遵守的规则放 common，仅供实施或验收参考的材料分别放 implement 或 check。使用项目根目录相对路径和正斜杠。只记录已存在的文件，不要把整个索引或无关规范都放入清单。
 
 提交时清单及引用的规范正文随计划一起固定。委派前用 `task context implement` 或 `task context check` 获取去重清单。CLI 返回路径与用途，角色负责阅读和判断，规范不是命令授权。更新已选规范须重新规划并确认，未选规范的变化不影响当前计划。
+
+先查现有实现与测试。若仍有范围、交互、兼容性或验收决策，读取 `.agents/skills/relay-brainstorm/SKILL.md`。每轮只问一个问题，先把证据、已定事项及当前问题写入 `prd.md`。有阻塞问题时不提交；没有未决事项就直接整理计划。最终提交由 `relay-start` 第 5 步统一执行一次。
 
 按需委派：
 
@@ -165,7 +168,7 @@ Check 必须逐条输出 AC 结果：
 
 | 状态 | 恢复动作 |
 | --- | --- |
-| planning | 继续缺失的 Plan/Research/Architect 材料 |
+| planning | 先读 PRD，未决问题交 relay-brainstorm，其他情况补齐计划，不重复创建 |
 | pending_approval | 展示计划并等待明确批准 |
 | approved | 再核对批准版本后启动 Implement |
 | implementing | 检查工作区和实施记录，避免重复步骤 |
