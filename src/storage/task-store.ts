@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { taskId, taskSchema, type Task } from '../core/task/schema.js'
 
 // 构建时由 esbuild 注入；源码运行和测试直接读取仓库中的默认模板。
-declare const __DEVRELAY_TEMPLATES__: Record<string, string>
+declare const __DEVRELAY_ASSETS__: Record<string, string>
 
 function missing(error: unknown) {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT'
@@ -52,10 +52,10 @@ export function fileTaskStore(root: string) {
   async function readTemplate(name: string): Promise<string> {
     const local = await optionalText(join(base, 'templates', documentName(name)))
     if (local !== null) return local
-    if (typeof __DEVRELAY_TEMPLATES__ === 'undefined') {
+    if (typeof __DEVRELAY_ASSETS__ === 'undefined') {
       return readFile(new URL(`../../.devrelay/templates/${name}`, import.meta.url), 'utf8')
     }
-    const content = __DEVRELAY_TEMPLATES__[name]
+    const content = __DEVRELAY_ASSETS__[`.devrelay/templates/${name}`]
     if (content === undefined) throw new Error(`找不到模板：${name}`)
     return content
   }

@@ -1,17 +1,24 @@
 import { build } from 'esbuild'
-import { readFile, readdir } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 
-// 从同一套 Markdown 构建默认模板，单文件 CLI 离开源码目录也能创建任务。
-const templates = new URL("../.devrelay/templates/", import.meta.url)
-const defaults = {}
-for (const name of await readdir(templates)) {
-  if (name.endsWith(".md")) defaults[name] = await readFile(new URL(name, templates), "utf8")
+// 只分发列出的资源，避免打包本地任务、个人配置或其他项目技能。
+const files = [
+  'AGENTS.md', '.devrelay/workflow.md',
+  ...['plan', 'research', 'architect', 'implement', 'check'].map(role => `.codex/agents/relay-${role}.toml`),
+  ...['start', 'continue', 'finish'].map(skill => `.agents/skills/relay-${skill}/SKILL.md`),
+  ...['prd', 'research', 'design', 'implement', 'check'].map(name => `.devrelay/templates/${name}.md`),
+]
+const assets = {}
+for (const file of files) {
+  assets[file] = await readFile(new URL(`../${file}`, import.meta.url), 'utf8')
 }
+// 业务项目无需安装源码工程的开发依赖。
+assets['AGENTS.md'] = assets['AGENTS.md'].replaceAll('npm run --silent dev --', 'node .devrelay/scripts/devrelay.mjs')
 
 await build({
   entryPoints: ['src/cli.ts'],
   bundle: true,
-  define: { __DEVRELAY_TEMPLATES__: JSON.stringify(defaults) },
+  define: { __DEVRELAY_ASSETS__: JSON.stringify(assets) },
   platform: 'node',
   target: 'node22',
   format: 'esm',

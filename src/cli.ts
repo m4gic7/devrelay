@@ -6,8 +6,19 @@ import { getStatus } from './core/project-status.js'
 import { TaskStatus, TaskComplexity } from './core/task/enums.js'
 import { TaskService } from './core/task/service.js'
 import { fileTaskStore } from './storage/task-store.js'
+import { initProject } from './init.js'
 
 const cli = new Command().name('devrelay').description('DevRelay · Codex 项目工作流').version(pkg.version)
+
+// 默认安装到当前工作目录，显式指定目录时避免两个路径来源互相覆盖。
+cli.command('init [path]')
+  .description('初始化 Codex 工作流，保留已有文件并报告冲突')
+  .option('-C, --project <path>', '目标项目根目录')
+  .action(async (path: string | undefined, options: { project?: string }) => {
+    if (path && options.project) throw new Error('请只提供一个目标目录')
+    const result = await initProject(path ?? options.project ?? '.')
+    console.log(JSON.stringify(result, null, 2))
+  })
 
 // 只读查询项目状态。
 cli.command('status')

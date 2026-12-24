@@ -2,7 +2,7 @@
 
 DevRelay 是面向 Codex 的轻量级开发工作流工具，设计灵感来自 [Trellis](https://github.com/mindfold-ai/Trellis)。它用 Markdown 保存需求、实施计划和验收证据，用本地 JSON 记录进度。换一个会话，也能从上次停下的步骤继续。
 
-**开发中 · 仅适配 Codex**　目前可在本仓库体验 CLI 和项目级 Skills。独立安装器尚未发布。
+**开发中 · 仅适配 Codex**　已支持从本地构建的 CLI 初始化项目，尚未发布到 npm。
 
 ## 开发计划
 
@@ -14,10 +14,10 @@ DevRelay 是面向 Codex 的轻量级开发工作流工具，设计灵感来自 
 - [x] 启动、恢复、收尾三个 Skill，已验证本机 Codex 能发现并启用
 - [x] 项目状态、状态机和任务服务自动化测试
 - [x] 创建任务切换保护、计划摘要校验与逐项验收证据检查
+- [x] `devrelay init`，支持入口合并、冲突预检和重复安装
 
 ### 下一阶段
 
-- [ ] 实现 `devrelay init`，支持向已有项目安装、处理文件冲突及重复安装
 - [ ] 完善项目规范索引和按角色加载上下文
 - [ ] 在独立项目中用 Codex 跑通五个角色协作、跨会话恢复、返工与归档
 - [ ] 补齐安装与异常恢复测试，发布首个可安装版本
@@ -42,9 +42,25 @@ node dist/devrelay.mjs status
 
 `npm run check` 会执行类型检查、Vitest、构建和 CLI 冒烟测试。首次查询返回 `idle` 表示工作区已就绪，当前没有活动任务。
 
+## 给其他项目安装 DevRelay
+
+完成上面的构建后，从 DevRelay 仓库运行以下命令，将示例路径替换为业务项目根目录。目录不存在时会创建。
+
+```sh
+node dist/devrelay.mjs init /path/to/project
+cd /path/to/project
+node .devrelay/scripts/devrelay.mjs status
+```
+
+也可以将单个 `dist/devrelay.mjs` 复制到其他机器，在业务项目根目录执行 `node /path/to/devrelay.mjs init`。`init -C /path/to/project` 与位置参数等效。目标项目只需要 Node.js，不需要安装 npm 依赖。
+
+安装会写入五个角色、三个技能、工作流、五份模板和独立脚本，创建 `.devrelay/spec/` 与 `.devrelay/tasks/`。已有 `AGENTS.md` 会保留原文并追加带标记的入口。安装结果以 JSON 列出新建、合并、未变动的文件。不会复制源码项目的任务、指针或 Git 配置。
+
+重复运行会跳过相同文件、补齐缺失文件。遇到内容不同的同名资源、已改动的入口区块或不安全的目标路径，会在写入前停止。先检查冲突列表，保留定制内容并手动合并。`init` 不执行强制覆盖或自动升级。若不希望跟踪本地任务，请在业务项目的 Git 忽略规则中添加 `.devrelay/tasks/` 和 `.devrelay/.current-task`。
+
 ## 在 Codex 中使用
 
-用 Codex 打开仓库根目录，可以自然语言描述需求，也可以显式调用以下技能。
+用 Codex 打开已初始化项目的根目录，可以自然语言描述需求，也可以显式调用以下技能。
 
 | 技能 | 示例 | 行为 |
 | --- | --- | --- |
