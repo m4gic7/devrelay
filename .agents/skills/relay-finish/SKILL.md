@@ -5,6 +5,8 @@ description: 在 DevRelay 项目验收通过后完成任务、汇总交付结果
 
 # 收尾与归档
 
+总结时可列出值得长期复用的经验，建议通过 `relay-update-spec` 单独确认；不要因任务验收通过就自动修改规范。
+
 读取根目录 `AGENTS.md` 和 `.devrelay/workflow.md` 第 7 至 9 节，按项目 CLI 约定操作。
 
 1. 执行 `task current`。无活动任务时用 `task list` 确认历史，不能擅自选择或新建。若用户指定的 ID 不符，先确认目标。已归档任务只读。

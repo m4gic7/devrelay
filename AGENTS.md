@@ -11,6 +11,10 @@
 - 新需求：`.agents/skills/relay-start/SKILL.md`
 - 继续、批准、调整计划或返工：`.agents/skills/relay-continue/SKILL.md`
 - 收尾或归档：`.agents/skills/relay-finish/SKILL.md`
+- 调研并初始化项目规范：`.agents/skills/relay-init-spec/SKILL.md`
+- 增补、修订或废弃规范：`.agents/skills/relay-update-spec/SKILL.md`
+
+规范维护不创建任务，不切换当前任务。规划先读 `.devrelay/spec/index.md` 并选择适用规则；执行与验收按工作流读取各自的规范。规范草案未经用户确认不得写入。
 
 在项目根目录运行。Skill 中的 `task ...` 是 CLI 参数，例如：
 

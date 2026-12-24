@@ -56,6 +56,47 @@ describe('任务状态机', () => {
 })
 
 describe('TaskService', () => {
+  it("仅引用的规范变化会使批准失效，恢复和送审均须重新确认", async () => {
+    const project = await createProject()
+    const service = new TaskService(fileTaskStore(project))
+    const dir = await preparePlan(project, service)
+    const rule = { file: ".devrelay/spec/common.md", reason: "编码约定" }
+    await mkdir(join(project, ".devrelay/spec"))
+    await writeFile(join(project, rule.file), "原规则")
+    await writeFile(join(dir, "context.json"), JSON.stringify({ common: [rule], implement: [rule] }))
+    expect(await service.context("implement")).toEqual([rule])
+    await service.transition(TaskStatus.PENDING_APPROVAL)
+    await service.transition(TaskStatus.APPROVED)
+    await writeFile(join(project, ".devrelay/spec/other.md"), "无关规则")
+    const started = await service.transition(TaskStatus.IMPLEMENTING)
+    await recordExecution(dir)
+    await writeFile(join(project, rule.file), "新规则")
+    await expect(service.context("implement")).rejects.toThrow("replan")
+    await expect(service.transition(TaskStatus.REVIEWING)).rejects.toThrow("replan")
+    expect(await service.current()).toEqual(started)
+    await service.transition(TaskStatus.PLANNING)
+    await service.transition(TaskStatus.PENDING_APPROVAL)
+    expect(await service.context("check")).toEqual([rule])
+  })
+
+  it("兼容空清单，拒绝未知角色、损坏的清单、缺失文件与越界路径", async () => {
+    const project = await createProject()
+    const service = new TaskService(fileTaskStore(project))
+    const dir = await preparePlan(project, service)
+    const context = join(dir, "context.json")
+    await writeFile(context, "{}")
+    expect(await service.context("check")).toEqual([])
+    await expect(service.context("unknown")).rejects.toThrow()
+    await writeFile(context, "{")
+    await expect(service.context("implement")).rejects.toThrow("context.json")
+    for (const file of [".devrelay/spec/missing.md", "../outside.md", "/tmp/test.md"]) {
+      await writeFile(context, JSON.stringify({ common: [{ file, reason: "测试" }] }))
+      await expect(service.transition(TaskStatus.PENDING_APPROVAL)).rejects.toThrow()
+    }
+    await writeFile(context, JSON.stringify({ common: [{ file: ".devrelay/Spec/common.md", reason: "大小写测试" }] }))
+    await expect(service.transition(TaskStatus.PENDING_APPROVAL)).rejects.toThrow("精确的小写")
+  })
+
   it("优先用自定义模板，缺失项回退默认模板，不覆盖已填写内容", async () => {
     const project = await createProject()
     const templates = join(project, ".devrelay", "templates")

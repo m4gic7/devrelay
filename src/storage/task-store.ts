@@ -1,5 +1,5 @@
 // 文件存储：项目摘要和任务服务共用同一套路径、指针和数据读取逻辑。
-import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { taskId, taskSchema, type Task } from '../core/task/schema.js'
 
@@ -64,6 +64,23 @@ export function fileTaskStore(root: string) {
     readTask,
     read,
     readTemplate,
+    /** 上下文只允许项目内的普通文件，不跟随目录或文件符号链接。 */
+    async contextFile(file: string, readSpec = false) {
+      if (file.toLowerCase().startsWith(".devrelay/spec/") && !file.startsWith(".devrelay/spec/")) {
+        throw new Error("规范路径必须使用精确的小写 .devrelay/spec/：" + file)
+      }
+      let path = resolve(root)
+      for (const part of file.split('/')) {
+        if (!part || part === '.' || part === '..' || /[\\:\x00-\x1F]/.test(part)) {
+          throw new Error('无效上下文路径：' + file)
+        }
+        path = join(path, part)
+        const info = await lstat(path)
+        if (info.isSymbolicLink()) throw new Error('上下文不能通过符号链接读取：' + file)
+      }
+      if (!(await stat(path)).isFile()) throw new Error('上下文必须是文件：' + file)
+      if (readSpec && file.startsWith('.devrelay/spec/')) return readFile(path, 'utf8')
+    },
     async hasWorkspace() {
       try {
         if (!(await stat(base)).isDirectory()) throw new Error(`${base} 不是目录`)
@@ -109,7 +126,9 @@ export function fileTaskStore(root: string) {
       const dir = taskDir(id)
       await mkdir(dir, { recursive: true })
       for (const name of ['prd.md', 'implement.md', 'context.json']) {
-        const content = name === 'context.json' ? '{}\n' : await readTemplate(name)
+        const content = name === 'context.json'
+          ? JSON.stringify({ common: [], implement: [], check: [] }, null, 2) + '\n'
+          : await readTemplate(name)
         try {
           await writeFile(join(dir, name), content, { flag: 'wx' })
         } catch (error) {

@@ -4,6 +4,20 @@ import { ReviewResult, TaskStatus, TaskComplexity } from "./enums.js"
 import { taskSchema, type Task } from "./schema.js"
 import { assertTransition } from './state-machine.js'
 import type { TaskStore } from '../../storage/task-store.js'
+import { z } from 'zod'
+
+const entries = z.array(z.object({ file: z.string().trim().min(1), reason: z.string().trim().min(1) })).default([])
+const contextSchema = z.strictObject({ common: entries, implement: entries, check: entries })
+
+/** 兼容早期的空对象；格式错误不能被静默当作没有规范。 */
+function parseContext(raw: string | null) {
+  if (raw === null) throw new Error('任务缺少 context.json')
+  try {
+    return contextSchema.parse(JSON.parse(raw))
+  } catch (error) {
+    throw new Error('context.json 格式错误：' + String(error))
+  }
+}
 
 export class TaskService {
   constructor(private readonly store: TaskStore) {}
@@ -49,19 +63,53 @@ export class TaskService {
     return task
   }
 
+  /** 角色清单按公共、专属顺序去重，返回路径和用途，不把文件全文塞进输出。 */
+  async context(role: string) {
+    if (role !== 'implement' && role !== 'check') throw new Error('角色仅支持 implement 或 check')
+    const task = await this.current()
+    if (!task) throw new Error('当前没有活动任务')
+    const data = task.status === TaskStatus.PLANNING
+      ? parseContext(await this.store.readDocument(task.id, 'context.json'))
+      : (await this.planMaterials(task)).data
+    const files = new Set<string>()
+    const items = [...data.common, ...data[role]].filter(({ file }) => {
+      if (files.has(file)) return false
+      files.add(file)
+      return true
+    })
+    if (task.status === TaskStatus.PLANNING) {
+      for (const file of files) await this.store.contextFile(file)
+    }
+    return items
+  }
+
   /** 提交与后续流转使用相同材料，避免把批准沿用到被修改的计划。 */
-  private async validateMaterials(task: Task, to: TaskStatus) {
+  private async planMaterials(task: Task) {
     const read = (name: string) => this.store.readDocument(task.id, name)
     const [prd, plan, design, context] = await Promise.all([
       read("prd.md"), read("implement.md"), read("design.md"), read("context.json"),
     ])
+    const data = parseContext(context)
+    const files = new Set([...data.common, ...data.implement, ...data.check].map(item => item.file))
+    // 只绑定已选择的规范。其他资料可能是实施中要修改的源码，不能锁定其内容。
+    const specs: string[] = []
+    for (const file of files) {
+      const spec = await this.store.contextFile(file, true)
+      if (spec !== undefined) specs.push(spec)
+    }
     const digest = createHash("sha256").update(JSON.stringify([
-      task.id, task.planRevision, prd, plan, design, context,
+      task.id, task.planRevision, prd, plan, design, context, ...specs,
     ])).digest("hex")
-    if (to !== TaskStatus.PENDING_APPROVAL && task.planDigest !== digest) {
+    if (task.status !== TaskStatus.PLANNING && task.planDigest !== digest) {
       throw new Error("计划材料已变更或缺少摘要，请先 task replan 并重新提交批准")
     }
-    const criteria = validatePlan(prd ?? "", plan ?? "")
+    return { data, digest, criteria: validatePlan(prd ?? "", plan ?? "") }
+  }
+
+  /** 进入实施或验收之前核对版本、批准和本轮证据。 */
+  private async validateMaterials(task: Task, to: TaskStatus) {
+    const { digest, criteria } = await this.planMaterials(task)
+    const read = (name: string) => this.store.readDocument(task.id, name)
     if (to === TaskStatus.PENDING_APPROVAL || to === TaskStatus.APPROVED) return digest
 
     const approval = task.approval

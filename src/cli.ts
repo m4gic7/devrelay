@@ -54,6 +54,14 @@ task.command('current')
     console.log(JSON.stringify(await new TaskService(fileTaskStore(project)).current(), null, 2))
   })
 
+task.command('context <role>')
+  .description('列出当前任务的公共资料和角色规范（implement 或 check）')
+  .option('-C, --project <path>', '业务项目根目录', '.')
+  .action(async (role: string, { project }: { project: string }) => {
+    const items = await new TaskService(fileTaskStore(project)).context(role)
+    console.log(JSON.stringify(items, null, 2))
+  })
+
 task.command('use <id>')
   .description('切换当前任务')
   .option('-C, --project <path>', '业务项目根目录', '.')

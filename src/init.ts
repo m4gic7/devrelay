@@ -62,6 +62,11 @@ export async function initProject(target: string) {
       conflicts.push(name)
       continue
     }
+    // Spec 属于业务项目，初始化只补缺失文件，不比较或覆盖已维护的规范。
+    if (name.startsWith('.devrelay/spec/')) {
+      unchanged.push(name)
+      continue
+    }
     const existing = await readFile(path, 'utf8')
     if (existing === content) {
       unchanged.push(name)

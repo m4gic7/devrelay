@@ -44,10 +44,12 @@ it('在当前目录安装全部资源，安装后的脚本可独立查询和创�
   for (const role of ['plan', 'research', 'architect', 'implement', 'check']) {
     expect(text(`.codex/agents/relay-${role}.toml`)).toContain(`relay-${role}`)
   }
-  for (const skill of ['start', 'continue', 'finish']) {
+  for (const skill of ['start', 'continue', 'finish', 'init-spec', 'update-spec']) {
     expect(text(`.agents/skills/relay-${skill}/SKILL.md`)).toContain(`name: relay-${skill}`)
   }
   expect(text('AGENTS.md')).toContain('.devrelay/workflow.md')
+  expect(text('AGENTS.md')).toContain('relay-init-spec')
+  expect(text('AGENTS.md')).toContain('relay-update-spec')
   expect(text('AGENTS.md')).toContain('node .devrelay/scripts/devrelay.mjs task current')
   expect(text('AGENTS.md')).not.toContain('npm run')
   expect(text('.devrelay/workflow.md').trim()).not.toBe('')
@@ -57,12 +59,50 @@ it('在当前目录安装全部资源，安装后的脚本可独立查询和创�
   for (const dir of ['spec', 'tasks']) {
     expect(statSync(join(project, '.devrelay', dir)).isDirectory()).toBe(true)
   }
+  // 默认文件只提供空白规范模板，不预填项目技术栈或业务规则。
+  for (const name of ['index', 'common']) {
+    const content = text(`.devrelay/spec/${name}.md`)
+    expect(content.trim()).not.toBe('')
+    expect(content).toBe(readFileSync(join(process.cwd(), `templates/spec/${name}.md`), 'utf8'))
+  }
   const cli = '.devrelay/scripts/devrelay.mjs'
   expect(JSON.parse(ok(cli, 'status')).state).toBe('idle')
   const task = JSON.parse(ok(cli, 'task', 'create', '独立运行'))
   expect(task.title).toBe('独立运行')
   expect(JSON.parse(ok(cli, 'status')).current.id).toBe(task.id)
   expect(text(`.devrelay/tasks/${task.id}/prd.md`)).toBe(text('.devrelay/templates/prd.md'))
+})
+
+it('保留已有项目自定义规范，重复安装不会覆盖', () => {
+  const spec = join(project, '.devrelay/spec')
+  mkdirSync(spec, { recursive: true })
+  const index = '# 自定义索引\n请读取团队规范。\n'
+  const common = '# 团队规范\n业务代码使用中文注释。\n'
+  writeFileSync(join(spec, 'index.md'), index)
+  writeFileSync(join(spec, 'common.md'), common)
+  ok('devrelay.mjs', 'init')
+  expect(readFileSync(join(spec, 'index.md'), 'utf8')).toBe(index)
+  expect(readFileSync(join(spec, 'common.md'), 'utf8')).toBe(common)
+  const before = snapshot()
+  ok('devrelay.mjs', 'init')
+  expect(snapshot()).toEqual(before)
+})
+
+it('独立脚本按角色合并公共与专属上下文，过滤其他角色', () => {
+  ok('devrelay.mjs', 'init')
+  const cli = '.devrelay/scripts/devrelay.mjs'
+  const task = JSON.parse(ok(cli, 'task', 'create', '检查角色上下文'))
+  const common = { file: '.devrelay/spec/common.md', reason: '项目通用规范' }
+  const implement = { file: '.devrelay/spec/backend/api.md', reason: '接口实现规范' }
+  const check = { file: '.devrelay/spec/backend/check.md', reason: '接口验收规范' }
+  mkdirSync(join(project, '.devrelay/spec/backend'), { recursive: true })
+  writeFileSync(join(project, implement.file), '# 接口实现规范\n')
+  writeFileSync(join(project, check.file), '# 接口验收规范\n')
+  writeFileSync(join(project, '.devrelay/tasks', task.id, 'context.json'), JSON.stringify({
+    common: [common], implement: [implement], check: [check],
+  }))
+  expect(JSON.parse(ok(cli, 'task', 'context', 'implement'))).toEqual([common, implement])
+  expect(JSON.parse(ok(cli, 'task', 'context', 'check'))).toEqual([common, check])
 })
 
 it('路径参数和 -C 指向同一项目，重复安装保留原指令和已有任务', () => {
@@ -112,6 +152,16 @@ it('拒绝通过子目录符号链接写入项目外', () => {
   mkdirSync(join(target, '.codex'), { recursive: true })
   mkdirSync(outside)
   symlinkSync(outside, join(target, '.codex/agents'), 'dir')
+  expect(run('devrelay.mjs', 'init', '-C', target).status).toBeGreaterThan(0)
+  expect(readdirSync(outside)).toEqual([])
+})
+
+it('拒绝将规范目录作为符号链接写入项目外', () => {
+  const target = join(project, 'target')
+  const outside = join(project, 'outside')
+  mkdirSync(join(target, '.devrelay'), { recursive: true })
+  mkdirSync(outside)
+  symlinkSync(outside, join(target, '.devrelay/spec'), 'dir')
   expect(run('devrelay.mjs', 'init', '-C', target).status).toBeGreaterThan(0)
   expect(readdirSync(outside)).toEqual([])
 })

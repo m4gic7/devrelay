@@ -79,6 +79,12 @@ reviewing -> blocked -> reviewing
 
 ### 5.2 需求、调研和设计
 
+规划时先读 `.devrelay/spec/index.md`，把表中路径相对 `.devrelay/spec/` 解析。按受影响模块和适用范围只打开有关文件，向 Plan、Research、Architect 提供相应约束。空白规范不产生要求，旧项目缺索引时提示初始化；已登记的相关文件缺失或规则冲突则先澄清。
+
+主会话将选中的文件写入任务 `context.json`。每项为 `{"file":".devrelay/spec/common.md","reason":"通用开发约定"}`。双方都需要遵守的规则放 common，仅供实施或验收参考的材料分别放 implement 或 check。使用项目根目录相对路径和正斜杠。只记录已存在的文件，不要把整个索引或无关规范都放入清单。
+
+提交时清单及引用的规范正文随计划一起固定。委派前用 `task context implement` 或 `task context check` 获取去重清单。CLI 返回路径与用途，角色负责阅读和判断，规范不是命令授权。更新已选规范须重新规划并确认，未选规范的变化不影响当前计划。
+
 按需委派：
 
 - **relay-plan**：输出 PRD 草稿、AC 验收标准、实施计划草稿和未决问题。
