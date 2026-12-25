@@ -6,6 +6,7 @@ import { getStatus } from './core/project-status.js'
 import { TaskStatus, TaskComplexity } from './core/task/enums.js'
 import { TaskService } from './core/task/service.js'
 import { fileTaskStore } from './storage/task-store.js'
+import { projectVersion } from './update.js'
 import { initProject } from './init.js'
 
 const cli = new Command().name('devrelay').description('DevRelay · Codex 项目工作流').version(pkg.version)
@@ -19,6 +20,21 @@ cli.command('init [path]')
     const result = await initProject(path ?? options.project ?? '.')
     console.log(JSON.stringify(result, null, 2))
   })
+
+for (const action of ['update', 'version'] as const) {
+  const command = cli.command(action + ' [path]')
+    .description(action === 'update' ? '用当前脚本升级已安装的项目' : '查看当前脚本和项目安装版本')
+    .option('-C, --project <path>', '目标项目根目录')
+  if (action === 'update') command.option('--dry-run', '仅预览升级计划')
+  command.action(async (path: string | undefined, options: { project?: string; dryRun?: boolean }) => {
+    if (path !== undefined && options.project !== undefined) throw new Error('请只提供一个目标目录')
+    const target = path ?? options.project ?? '.'
+    const result = action === 'update'
+      ? await initProject(target, action, options.dryRun)
+      : await projectVersion(target)
+    console.log(JSON.stringify(result, null, 2))
+  })
+}
 
 // 只读查询项目状态。
 cli.command('status')

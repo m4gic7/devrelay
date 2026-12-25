@@ -58,6 +58,25 @@ node .devrelay/scripts/devrelay.mjs status
 
 重复运行会跳过相同文件、补齐缺失文件。遇到内容不同的同名资源、已改动的入口区块或不安全的目标路径，会在写入前停止。先检查冲突列表，保留定制内容并手动合并。`init` 不执行强制覆盖或自动升级。若不希望跟踪本地任务，请在业务项目的 Git 忽略规则中添加 `.devrelay/tasks/` 和 `.devrelay/.current-task`。
 
+## 用本地构建升级业务项目
+
+在 DevRelay 源码仓库中构建并调用新版脚本。目标项目不需要安装 npm 依赖。
+
+```sh
+npm run build
+node dist/devrelay.mjs version /path/to/project
+node dist/devrelay.mjs update /path/to/project --dry-run
+node dist/devrelay.mjs update /path/to/project
+```
+
+两个命令都可用 `-C /path/to/project` 指定目录，省略时使用当前目录。`version` 只读返回调用方版本 cliVersion 和项目安装版本 installedVersion，缺少清单时后者为 null。`--version` 仍只显示调用方版本。升级来源是你运行的脚本，不联网检查版本。同版本的不同构建也能升级，请确认调用的是期望的构建。
+
+`init` 生成 `.devrelay/install.json`，记录版本和托管内容摘要，请与安装资源一起保留。预览列出 created、updated 和 unchanged，不修改目标。执行时补齐缺失资源，只替换仍匹配旧摘要的角色、技能、工作流、任务模板、脚本和 AGENTS.md 唯一标记区块。区块外指令、规范、任务及活动指针保持原样，不清理已停止分发的文件。
+
+预检遇到定制内容、异常标记、损坏清单或托管路径符号链接时整批停止。无清单的旧安装须保留原脚本，已有资源与新构建相同时才能直接补建清单。有差异时先在空目录用新版 `init`，备份并逐项对比，手动合并，保留定制内容至托管范围外或暂缓更新。没有强制覆盖选项。
+
+升级前备份项目并避免并发修改。替换按文件进行，清单最后写入。写入中断时不会自动回滚整批文件，可用同一构建再次预览并重试，若遇到不完整文件则先核对备份。
+
 ## 在 Codex 中使用
 
 用 Codex 打开已初始化项目的根目录，可以自然语言描述需求，也可以显式调用以下技能。
